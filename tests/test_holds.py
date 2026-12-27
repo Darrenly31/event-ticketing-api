@@ -24,6 +24,8 @@ def event_with_seats():
     for seat_id in (seat_a, seat_b):
         r.delete(f"hold:{event_id}:{seat_id}")
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        for seat_id in (seat_a, seat_b):
+            conn.execute("DELETE FROM order_seats WHERE seat_id = %s", (seat_id,))
         conn.execute("DELETE FROM seats WHERE event_id = %s", (event_id,))
         conn.execute("DELETE FROM events WHERE id = %s", (event_id,))
 

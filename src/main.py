@@ -44,7 +44,7 @@ def create_hold(event_id: UUID, body: HoldRequest):
             (seat_ids,),
         ).fetchall()
         if sold:
-            raise HTTPException(409, {"taken": row[0] for row in sold})
+            raise HTTPException(409, {"taken": [row[0] for row in sold]})
 
         order_id = conn.execute(
             "INSERT INTO orders DEFAULT VALUES RETURNING id"
@@ -62,6 +62,12 @@ def create_hold(event_id: UUID, body: HoldRequest):
         if taken: 
             for key in got:
                 release_hold(key, order_id)
-            raise HTTPException(409, {"taken": taken})       
+            raise HTTPException(409, {"taken": taken})   
+
+        for seat_id in seat_ids:
+            conn.execute(
+                "INSERT INTO order_seats (order_id, seat_id) VALUES (%s, %s)",
+                (order_id, seat_id)
+            )   
 
     return {"order_id": order_id, "seat_ids": seat_ids}
