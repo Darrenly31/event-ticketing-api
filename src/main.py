@@ -10,6 +10,15 @@ HOLD_MS = 600_000
 
 app = FastAPI()
 r = redis.Redis(decode_responses=True)
+release_script = r.register_script("""
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+    return redis.call("DEL", KEYS[1])
+end
+return 0
+""")
+
+def release_hold(key, order_id):
+    return release_script(keys=[key], args=[order_id]) == 1
 
 class HoldRequest(BaseModel):
     seat_ids: list[int] = Field(min_length=1, max_length=10)
@@ -51,8 +60,8 @@ def create_hold(event_id: UUID, body: HoldRequest):
                 taken.append(seat_id) 
 
         if taken: 
-            if got: 
-                r.delete(*got)
+            for key in got:
+                release_hold(key, order_id)
             raise HTTPException(409, {"taken": taken})       
 
     return {"order_id": order_id, "seat_ids": seat_ids}
