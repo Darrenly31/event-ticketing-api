@@ -4,7 +4,7 @@ from uuid import UUID
 import psycopg
 import redis
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 HOLD_MS = 600_000
 
@@ -12,7 +12,7 @@ app = FastAPI()
 r = redis.Redis(decode_responses=True)
 
 class HoldRequest(BaseModel):
-    seat_id: int
+    seat_ids: list[int] = Field(min_length=1, max_length=10)
 
 @app.get("/health")
 def health():
@@ -20,20 +20,39 @@ def health():
 
 @app.post("/events/{event_id}/holds", status_code=201)
 def create_hold(event_id: UUID, body: HoldRequest):
+    seat_ids = sorted(set(body.seat_ids))
+
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        seat = conn.execute(
-            "SELECT id FROM seats WHERE id = %s and event_id = %s",
-            (body.seat_id, event_id),
-        ).fetchone()
-        if seat is None: 
+        found = conn.execute(
+            "SELECT id FROM seats WHERE event_id = %s AND id = ANY(%s)",
+            (event_id, seat_ids)
+        ).fetchall()
+        if len(found) != len(seat_ids):
             raise HTTPException(404, "Seat not found for this event")
+
+        sold = conn.execute(
+            "SELECT seat_id FROM tickets WHERE status = 'active' AND seat_id = ANY(%s)",
+            (seat_ids,),
+        ).fetchall()
+        if sold:
+            raise HTTPException(409, {"taken": row[0] for row in sold})
 
         order_id = conn.execute(
             "INSERT INTO orders DEFAULT VALUES RETURNING id"
         ).fetchone()[0]
 
-        key = f"hold:{event_id}:{body.seat_id}"
-        if not r.set(key, order_id, nx=True, px=HOLD_MS):
-            raise HTTPException(409, {"taken": [body.seat_id]})
+        got = []
+        taken = []
+        for seat_id in seat_ids:
+            key = f"hold:{event_id}:{seat_id}"
+            if r.set(key, order_id, nx=True, px=HOLD_MS):
+                got.append(key)
+            else: 
+                taken.append(seat_id) 
 
-    return {"order_id": order_id, "seat_id": body.seat_id}
+        if taken: 
+            if got: 
+                r.delete(*got)
+            raise HTTPException(409, {"taken": taken})       
+
+    return {"order_id": order_id, "seat_ids": seat_ids}
