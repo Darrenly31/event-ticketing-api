@@ -100,11 +100,14 @@ def checkout(order_id: int):
             if holder != str(order_id):
                 raise HTTPException(409, "Your hold has expired ")
 
-        for seat_id in seat_ids:
-            conn.execute(
-                "INSERT INTO tickets (order_id, seat_id) VALUES (%s, %s)",
-                (order_id, seat_id)
-            )
+        try: 
+            for seat_id in seat_ids:
+                conn.execute(
+                    "INSERT INTO tickets (order_id, seat_id) VALUES (%s, %s)",
+                    (order_id, seat_id)
+                )
+        except psycopg.errors.UniqueViolation: 
+            raise HTTPException(409, "One of these seats has just been sold")
 
         conn.execute(
             "UPDATE orders SET status = 'paid' WHERE status = 'pending' AND id = %s", 
