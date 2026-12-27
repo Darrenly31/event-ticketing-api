@@ -71,3 +71,45 @@ def create_hold(event_id: UUID, body: HoldRequest):
             )   
 
     return {"order_id": order_id, "seat_ids": seat_ids}
+
+@app.post("/orders/{order_id}/checkout")
+def checkout(order_id: int): 
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn: 
+        order_status = conn.execute(
+            "SELECT status FROM orders WHERE id = (%s)",
+            (order_id,)
+        ).fetchone()
+
+        if order_status == None: 
+            raise HTTPException(404, "order doesn't exist")
+        elif order_status[0] != 'pending':
+            raise HTTPException(409, f"order has been {order_status[0]}")
+        
+        rows = conn.execute(
+            "SELECT seats.event_id, seats.id FROM order_seats JOIN seats on seats.id = order_seats.seat_id WHERE order_seats.order_id = %s",
+            (order_id,)
+        ).fetchall()
+
+        if not rows: 
+            raise HTTPException(409, "This order has no seats")
+        seat_ids = [row[1] for row in rows]
+
+        for event_id, seat_id in rows:
+            key = f"hold:{event_id}:{seat_id}"
+            holder = r.get(key)
+            if holder != str(order_id):
+                raise HTTPException(409, "Your hold has expired ")
+
+        for seat_id in seat_ids:
+            conn.execute(
+                "INSERT INTO tickets (order_id, seat_id) VALUES (%s, %s)",
+                (order_id, seat_id)
+            )
+
+        conn.execute(
+            "UPDATE orders SET status = 'paid' WHERE status = 'pending' AND id = %s", 
+            (order_id,)
+        )
+
+
+    return {"order_id": order_id, "seat_ids": seat_ids}
