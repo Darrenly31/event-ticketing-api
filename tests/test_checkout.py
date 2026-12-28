@@ -16,3 +16,27 @@ def test_checkout_process(event_with_seats):
 
     checkout_response = client.post(f"/orders/{order_id}/checkout")
     assert checkout_response.status_code == 409
+
+def test_seat_cannot_be_sold_twice(event_with_seats):
+    event_id, seat_a, seat_b = event_with_seats
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
+    order_1_id = response.json()['order_id']
+    assert response.status_code == 201
+
+    r.delete(f"hold:{event_id}:{seat_a}")
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
+    assert response.status_code == 201
+    order_2_id = response.json()['order_id']
+
+    checkout_response = client.post(f"/orders/{order_2_id}/checkout")
+    assert checkout_response.status_code == 200
+    assert checkout_response.json()['seat_ids'] == [seat_a]
+
+    r.set(f"hold:{event_id}:{seat_a}", order_1_id)
+
+    checkout_response = client.post(f"/orders/{order_1_id}/checkout")
+    assert checkout_response.status_code == 409
+    assert checkout_response.json()['detail'] == "One of these seats has just been sold"
+
