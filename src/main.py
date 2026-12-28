@@ -3,8 +3,9 @@ from uuid import UUID
 
 import psycopg
 import redis
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header 
 from pydantic import BaseModel, Field
+import hashlib
 
 HOLD_MS = 600_000
 
@@ -22,6 +23,9 @@ def release_hold(key, order_id):
 
 class HoldRequest(BaseModel):
     seat_ids: list[int] = Field(min_length=1, max_length=10)
+
+class CheckoutRequest(BaseModel):
+    card_token: str
 
 @app.get("/health")
 def health():
@@ -73,7 +77,9 @@ def create_hold(event_id: UUID, body: HoldRequest):
     return {"order_id": order_id, "seat_ids": seat_ids}
 
 @app.post("/orders/{order_id}/checkout")
-def checkout(order_id: int): 
+def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header()): 
+    request_hash = hashlib.sha256(f"{order_id}:{body.model_dump_json()}".encode()).hexdigest()
+
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn: 
         order_status = conn.execute(
             "SELECT status FROM orders WHERE id = (%s)",
