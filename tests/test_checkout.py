@@ -41,3 +41,17 @@ def test_seat_cannot_be_sold_twice(event_with_seats):
     assert checkout_response.json()['detail'] == "One of these seats has just been sold"
     
 
+def test_retry_returns_the_same_reply(event_with_seats):
+    event_id, seat_a, seat_b = event_with_seats
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
+    order_id = response.json()['order_id']
+
+    key = str(uuid4())
+    first = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': key})
+    second = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': key})
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+
+    third = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'kakjda'}, headers={'Idempotency-Key': key})
+    assert third.status_code == 422
