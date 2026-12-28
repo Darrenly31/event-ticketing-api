@@ -1,5 +1,6 @@
 from main import app, r
 from fastapi.testclient import TestClient
+from uuid import uuid4
 
 client = TestClient(app)
 
@@ -10,11 +11,11 @@ def test_checkout_process(event_with_seats):
     assert response.status_code == 201
     order_id = response.json()['order_id']
 
-    checkout_response = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': "key-1"})
+    checkout_response = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
     assert checkout_response.status_code == 200
     assert checkout_response.json()['seat_ids'] == [seat_a, seat_b]
 
-    checkout_response = client.post(f"/orders/{order_id}/checkout",  json={'card_token': 'tok_test'}, headers={'Idempotency-Key': "key-2"})
+    checkout_response = client.post(f"/orders/{order_id}/checkout",  json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
     assert checkout_response.status_code == 409
 
 def test_seat_cannot_be_sold_twice(event_with_seats):
@@ -30,13 +31,13 @@ def test_seat_cannot_be_sold_twice(event_with_seats):
     assert response.status_code == 201
     order_2_id = response.json()['order_id']
 
-    checkout_response = client.post(f"/orders/{order_2_id}/checkout",  json={'card_token': 'tok_test'}, headers={'Idempotency-Key': "key-3"})
+    checkout_response = client.post(f"/orders/{order_2_id}/checkout",  json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
     assert checkout_response.status_code == 200
     assert checkout_response.json()['seat_ids'] == [seat_a]
-
     r.set(f"hold:{event_id}:{seat_a}", order_1_id)
 
-    checkout_response = client.post(f"/orders/{order_1_id}/checkout",  json={'card_token': 'tok_test'}, headers={'Idempotency-Key': "key-4"})
+    checkout_response = client.post(f"/orders/{order_1_id}/checkout",  json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
     assert checkout_response.status_code == 409
+    assert checkout_response.json()['detail'] == "One of these seats has just been sold"
     
 

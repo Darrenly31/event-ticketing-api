@@ -6,6 +6,7 @@ import redis
 from fastapi import FastAPI, HTTPException, Header 
 from pydantic import BaseModel, Field
 import hashlib
+from psycopg.types.json import Jsonb
 
 HOLD_MS = 600_000
 
@@ -120,5 +121,10 @@ def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header
             (order_id,)
         )
 
+        response = {"order_id": order_id, "seat_ids": seat_ids}
+        conn.execute(
+            "INSERT INTO idempotency_keys (key, request_hash, status_code, response) VALUES (%s, %s, %s, %s)",
+            (idempotency_key, request_hash, 200, Jsonb(response))
+        )   
 
-    return {"order_id": order_id, "seat_ids": seat_ids}
+    return response
