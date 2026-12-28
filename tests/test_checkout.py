@@ -1,6 +1,7 @@
 from main import app, r
 from fastapi.testclient import TestClient
 from uuid import uuid4
+import payments
 
 client = TestClient(app)
 
@@ -42,7 +43,7 @@ def test_seat_cannot_be_sold_twice(event_with_seats):
     
 
 def test_retry_returns_the_same_reply(event_with_seats):
-    event_id, seat_a, seat_b = event_with_seats
+    event_id, seat_a, _ = event_with_seats
 
     response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
     order_id = response.json()['order_id']
@@ -55,3 +56,23 @@ def test_retry_returns_the_same_reply(event_with_seats):
 
     third = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'kakjda'}, headers={'Idempotency-Key': key})
     assert third.status_code == 422
+
+def test_payment_timeout_then_retry_charges_once(event_with_seats, conn):
+    event_id, seat_a, _ = event_with_seats
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
+    order_id = response.json()['order_id']
+
+    key = str(uuid4())
+    checkout_response = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_timeout'}, headers={'Idempotency-Key': key})
+    assert checkout_response.status_code == 504
+    checkout_response = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_timeout'}, headers={'Idempotency-Key': key})
+    assert checkout_response.status_code == 200
+    assert payments.charges.count(key) == 1
+
+    tickets = conn.execute(
+        "SELECT count(*) FROM tickets WHERE order_id = %s", 
+        (order_id,)
+    ).fetchone()[0]
+    
+    assert tickets == 1

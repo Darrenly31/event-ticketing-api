@@ -1,5 +1,6 @@
 import os 
 from uuid import UUID 
+import payments
 
 import psycopg
 import redis
@@ -125,6 +126,11 @@ def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header
                 )
         except psycopg.errors.UniqueViolation: 
             raise HTTPException(409, "One of these seats has just been sold")
+
+        try: 
+            payments.charge(idempotency_key, body.card_token)
+        except payments.PaymentTimeout:
+            raise HTTPException(504, "Payment timed out, please try again")
 
         conn.execute(
             "UPDATE orders SET status = 'paid' WHERE status = 'pending' AND id = %s", 
