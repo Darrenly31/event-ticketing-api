@@ -2,6 +2,7 @@ from main import app, r
 from fastapi.testclient import TestClient
 from uuid import uuid4
 import payments
+from concurrent.futures import ThreadPoolExecutor
 
 client = TestClient(app)
 
@@ -76,3 +77,25 @@ def test_payment_timeout_then_retry_charges_once(event_with_seats, conn):
     ).fetchone()[0]
     
     assert tickets == 1
+
+def test_double_check_gets_the_same_reply(event_with_seats):
+    event_id, seat_a, _ = event_with_seats
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
+    order_id = response.json()['order_id']
+
+    key = str(uuid4())
+
+    def pay():
+        return client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_slow'}, headers={'Idempotency-Key': key})
+
+    with ThreadPoolExecutor() as pool:
+        first_click = pool.submit(pay)
+        second_click = pool.submit(pay)
+
+    first = first_click.result()
+    second = second_click.result()
+
+    assert first.status_code == second.status_code == 200
+    assert payments.charges.count(key) == 1
+    assert first.json() == second.json()

@@ -83,6 +83,11 @@ def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header
     request_hash = hashlib.sha256(f"{order_id}:{body.model_dump_json()}".encode()).hexdigest()
 
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn: 
+        order_status = conn.execute(
+            "SELECT status FROM orders WHERE id = (%s) FOR UPDATE",
+            (order_id,)
+        ).fetchone()
+        
         saved = conn.execute(
             "SELECT request_hash, response FROM idempotency_keys WHERE key = %s", 
             (idempotency_key,)
@@ -92,11 +97,6 @@ def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header
             if saved[0] != request_hash:
                 raise HTTPException(422, "This key has already been used for a difference response")
             return saved[1]
-        
-        order_status = conn.execute(
-            "SELECT status FROM orders WHERE id = (%s)",
-            (order_id,)
-        ).fetchone()
 
         if order_status == None: 
             raise HTTPException(404, "order doesn't exist")

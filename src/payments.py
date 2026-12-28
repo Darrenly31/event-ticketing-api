@@ -1,3 +1,5 @@
+import time
+
 charges = []
 
 class PaymentTimeout(Exception):
@@ -11,3 +13,5 @@ def charge(key, card_token):
 
     if card_token == "tok_timeout":
         raise PaymentTimeout 
+    elif card_token == "tok_slow":
+        time.sleep(0.5)
