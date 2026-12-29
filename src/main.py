@@ -46,6 +46,36 @@ def list_events():
 
     return event_ids
 
+@app.get("/events/{event_id}/seats")
+def list_seats(event_id: UUID):
+    with db.connection() as conn:
+        rows = conn.execute(
+            "SELECT id, section, row_label, number FROM seats WHERE event_id = %s ORDER BY id", 
+            (event_id,)
+        ).fetchall()
+
+        seat_ids = [row[0] for row in rows]
+
+        sold = conn.execute(
+            "SELECT seat_id FROM tickets WHERE status = 'active' AND seat_id = ANY(%s)", 
+            (seat_ids,)
+        ).fetchall()
+
+        sold_ids = [s[0] for s in sold]
+
+        seat_status = []
+        for seat in rows: 
+            if seat[0] in sold_ids:
+                status = 'sold'
+            elif r.get(f"hold:{event_id}:{seat[0]}"):
+                status = 'held'
+            else: 
+                status = 'available'
+
+            seat_status.append({'id': seat[0], 'section': seat[1], 'row': seat[2], 'number': seat[3], 'status': status})
+
+    return seat_status
+
 @app.post("/events/{event_id}/holds", status_code=201)
 def create_hold(event_id: UUID, body: HoldRequest):
     seat_ids = sorted(set(body.seat_ids))

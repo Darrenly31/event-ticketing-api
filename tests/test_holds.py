@@ -1,5 +1,6 @@
 from main import r, release_hold, app
 from fastapi.testclient import TestClient
+from uuid import uuid4
 
 client = TestClient(app)
 KEY = "hold:test:1"
@@ -31,3 +32,21 @@ def test_only_the_owner_can_release_a_hold():
 
     assert release_hold(KEY, 100) is True
     assert r.get(KEY) is None
+
+def test_seat_status_changes(event_with_seats):
+    event_id, seat_a, _ = event_with_seats
+
+    check = client.get(f"/events/{event_id}/seats")
+    assert check.json()[0]['status'] == 'available'
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
+    order_id = response.json()['order_id']
+    check = client.get(f"/events/{event_id}/seats")
+    assert check.json()[0]['status'] == 'held'
+
+    key = str(uuid4())
+    checkout_response = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': key})    
+
+    check = client.get(f"/events/{event_id}/seats")
+    assert check.json()[0]['status'] == 'sold'
+    assert checkout_response.status_code == 200 
