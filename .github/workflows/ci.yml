@@ -33,7 +33,7 @@ jobs:
 
       - name: Start the API
         run: |
-          uv run fastapi run src/main.py &
+          .venv/bin/fastapi run src/main.py &
           curl --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/health
 
       - name: Create 50 seats
