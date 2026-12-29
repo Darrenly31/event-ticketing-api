@@ -1,0 +1,46 @@
+name: CI
+on: [push]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ticketing
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ticketing
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Create the tables
+        run: uv run alembic upgrade head
+
+      - name: Run the tests
+        run: uv run pytest 
+
+      - name: Start the API
+        run: |
+          uv run fastapi run src/main.py &
+          curl --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/health
+
+      - name: Create 50 seats
+        run: uv run python load/seed.py
+
+      - name: Send 1,000 buyers
+        run: k6 run -e BUYERS=1000 load/buyers.js
+
+      - name: Check no seat was sold twice
+        run: uv run python load/check.py
