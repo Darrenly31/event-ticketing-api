@@ -1,6 +1,8 @@
-from main import r, release_hold, app
-from fastapi.testclient import TestClient
 from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from main import app, r, release_hold
 
 client = TestClient(app)
 KEY = "hold:test:1"

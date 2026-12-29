@@ -1,8 +1,10 @@
-from main import app, r
-from fastapi.testclient import TestClient
-from uuid import uuid4
-import payments
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+import payments
+from main import app, r
 
 client = TestClient(app)
 
@@ -21,7 +23,7 @@ def test_checkout_process(event_with_seats):
     assert checkout_response.status_code == 409
 
 def test_seat_cannot_be_sold_twice(event_with_seats):
-    event_id, seat_a, seat_b = event_with_seats
+    event_id, seat_a, _ = event_with_seats
 
     response = client.post(f"/events/{event_id}/holds", json={'seat_ids':[seat_a]})
     order_1_id = response.json()['order_id']

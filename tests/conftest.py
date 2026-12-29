@@ -1,7 +1,10 @@
-import os 
+import os
+
 import psycopg
 import pytest
+
 from main import r
+
 
 @pytest.fixture
 def conn():

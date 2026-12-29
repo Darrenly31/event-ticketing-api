@@ -1,14 +1,15 @@
-import os 
-from uuid import UUID 
-import payments
+import hashlib
+import os
+from uuid import UUID
 
 import psycopg
 import redis
-from fastapi import FastAPI, HTTPException, Header 
-from pydantic import BaseModel, Field
-import hashlib
+from fastapi import FastAPI, Header, HTTPException
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
+from pydantic import BaseModel, Field
+
+import payments
 
 HOLD_MS = 600_000
 db = ConnectionPool(os.environ["DATABASE_URL"], min_size=20, max_size=20, open=True)

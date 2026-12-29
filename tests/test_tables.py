@@ -1,6 +1,7 @@
 import psycopg
 import pytest
 
+
 @pytest.fixture
 def seat_id(conn):
     event_id = conn.execute(

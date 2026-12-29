@@ -1,5 +1,6 @@
 from expire_orders import expire_stale_orders
 
+
 def test_expire_old_pending_orders(conn):
     order_id = conn.execute("""
         INSERT INTO orders (created_at) VALUES (now() - interval '20 minutes') RETURNING id
