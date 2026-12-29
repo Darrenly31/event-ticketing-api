@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
+import redis
 from fastapi.testclient import TestClient
 
 import payments
@@ -101,3 +102,18 @@ def test_double_check_gets_the_same_reply(event_with_seats):
     assert first.status_code == second.status_code == 200
     assert payments.charges.count(key) == 1
     assert first.json() == second.json()
+
+def redis_is_down(*args, **kwargs):
+    raise redis.exceptions.ConnectionError()
+
+def test_checkout_works_without_redis(event_with_seats, monkeypatch):
+    event_id, seat_a, _ = event_with_seats
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids': [seat_a]})
+    assert response.status_code == 201
+    order_id = response.json()['order_id']
+
+    monkeypatch.setattr(r, "get", redis_is_down)
+
+    checkout_response = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
+    assert checkout_response.status_code == 200

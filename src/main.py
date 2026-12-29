@@ -158,7 +158,11 @@ def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header
 
         for event_id, seat_id in rows:
             key = f"hold:{event_id}:{seat_id}"
-            holder = r.get(key)
+
+            try: 
+                holder = r.get(key)
+            except redis.exceptions.ConnectionError:
+                break 
             if holder != str(order_id):
                 raise HTTPException(409, "Your hold has expired ")
 
