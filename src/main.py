@@ -14,7 +14,7 @@ HOLD_MS = 600_000
 db = ConnectionPool(os.environ["DATABASE_URL"], min_size=20, max_size=20, open=True)
 
 app = FastAPI()
-r = redis.Redis(decode_responses=True)
+r = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379"), decode_responses=True)
 release_script = r.register_script("""
 if redis.call("GET", KEYS[1]) == ARGV[1] then
     return redis.call("DEL", KEYS[1])

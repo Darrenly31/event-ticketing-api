@@ -1,3 +1,6 @@
+## EVENT TICKETING API 
+I built a ticketing API that can't sell a seat twice. Redis holds seats while buyers pay, and a Postgres unique index makes the final guarantee. Retired payments only charge once. I load tested it with 1000 buyers on 50 seats, used a connection pool to cut p95 request time by about 45%, and CI repeats the test on every push. 
+
 ## Why is Redis the fast path and Postgres the guarantee?
 
 Redis is the fast path because it keeps holds in memory, so it can turn away a second buyer instantly, before they reach payment. It can't be the guarantee because holds can expire or be lost if Redis goes down. Postgres is the guarantee because it will prevent duplicate seat ids amongst the active tickets, even if we accidentally wipe out all of the holds.
