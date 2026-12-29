@@ -55,3 +55,18 @@ Middle result of 5 runs each, on the same machine.
 - The load test showed that when a buyer gets access to the purchasing floor, a typical request is really fast (125 ms). However, the slowest 5% of the entire process from entering the queue to purchase took 4 seconds or more, which highlights that the majority of latency is getting a buyer to connect to the server.
 - From testing and timing postgres (getting a connection from server to purchase) on its own, getting a single connection takes around 1.7ms whereas if we were to reuse the connection, it would take around 0.05ms. So we decided to implement a pool of connections to decrease the latency of a buyer being able to select a seat and purchase it. 
 - although this reduced overall request and visit times by approximately 50%, the request times and visit times are relatively the same ratio. the bottleneck is still the time it takes for a buyer to get a connection to the server in order to select a seat to purchase. 
+
+## What happens if Redis dies?
+
+I sent 1,000 buyers after 50 seats and killed Redis while they were still arriving. You can repeat it with `bash load/kill_redis.sh` (it needs Docker and [k6](https://k6.io)).
+
+| | Run 1 | Run 2 | Run 3 | Run 4 |
+|---|---|---|---|---|
+| Seats sold / sold twice | 50 / 0 | 50 / 0 | 50 / 0 | 50 / 0 |
+| Checkouts refused by Postgres | 8 | 12 | 15 | 0 |
+| Crashes | 0 | 0 | 0 | 0 |
+
+- **The sale carries on.** Without Redis there are no holds, so the API skips the hold check and several buyers can reach checkout for the same seat.
+- **Postgres stops the double sales.** The unique index `one_active_ticket_per_seat` lets one buyer have the seat and refuses the rest. Tickets are inserted before the card is charged, so refused buyers never pay.
+- **It found a real bug.** My code handled Redis being gone (`ConnectionError`), but not Redis failing to answer (`TimeoutError`), so 6 requests crashed in one early run. My tests had only faked the first kind. The API now handles both, and the four runs above are from after the fix.
+- **Still to improve:** a few buyers waited about 5 seconds, which is how long the API waits for a dead Redis before giving up.
