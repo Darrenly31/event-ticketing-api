@@ -10,6 +10,9 @@ export const options = {
     rush: { executor: "per-vu-iterations", vus: BUYERS, iterations: 1 },
   },
   summaryTrendStats: ["med", "p(95)", "max"],
+  thresholds: {
+    checks: ["rate==1"]
+  }
 };
 
 // "taken" is a normal answer, not an error
