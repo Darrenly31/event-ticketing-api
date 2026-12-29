@@ -117,3 +117,24 @@ def test_checkout_works_without_redis(event_with_seats, monkeypatch):
 
     checkout_response = client.post(f"/orders/{order_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
     assert checkout_response.status_code == 200
+
+def test_one_sale_per_seat_without_redis(event_with_seats, monkeypatch):
+    event_id, seat_a, _ = event_with_seats
+
+    monkeypatch.setattr(r, 'get', redis_is_down)
+    monkeypatch.setattr(r, 'set', redis_is_down)
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids': [seat_a]})
+    assert response.status_code == 201
+    order_1_id = response.json()['order_id']
+
+    response = client.post(f"/events/{event_id}/holds", json={'seat_ids': [seat_a]})
+    assert response.status_code == 201
+    order_2_id = response.json()['order_id']
+
+    checkout_response = client.post(f"/orders/{order_1_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
+    assert checkout_response.status_code == 200
+
+    checkout_response = client.post(f"/orders/{order_2_id}/checkout", json={'card_token': 'tok_test'}, headers={'Idempotency-Key': str(uuid4())})
+    assert checkout_response.status_code == 409
+    assert checkout_response.json()['detail'] == "One of these seats has just been sold"

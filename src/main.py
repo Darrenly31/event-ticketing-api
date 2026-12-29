@@ -104,7 +104,12 @@ def create_hold(event_id: UUID, body: HoldRequest):
         taken = []
         for seat_id in seat_ids:
             key = f"hold:{event_id}:{seat_id}"
-            if r.set(key, order_id, nx=True, px=HOLD_MS):
+            try: 
+                res = r.set(key, order_id, nx=True, px=HOLD_MS)
+            except redis.exceptions.ConnectionError:
+                break 
+
+            if res: 
                 got.append(key)
             else: 
                 taken.append(seat_id) 
