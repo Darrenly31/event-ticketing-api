@@ -14,7 +14,7 @@ services:
 
   setup:
     build: .
-    command: sh -c ".venv/bin/alembic upgrade head && .venv/bin/python load/seed.py"
+    command: sh -c ".venv/bin/alembic upgrade head && .venv/bin/python load/seed.py --once"
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ticketing
     depends_on:

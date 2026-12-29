@@ -1,9 +1,15 @@
 import json 
 import os
+import sys 
 
 import psycopg
 
 with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+    existing = conn.execute("SELECT count(*) FROM events").fetchone()[0]
+    if "--once" in sys.argv and existing > 0:
+        print("There's already an event, so nothing to add")
+        sys.exit(0)
+        
     event_id = conn.execute(
         """INSERT INTO events DEFAULT VALUES RETURNING id"""
     ).fetchone()[0]
