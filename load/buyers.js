@@ -11,7 +11,9 @@ export const options = {
   },
   summaryTrendStats: ["med", "p(95)", "max"],
   thresholds: {
-    checks: ["rate==1"]
+    checks: ["rate==1"],
+    "http_req_duration{step:hold}": ["p(95)<5000"],
+    "http_req_duration{step:checkout}": ["p(95)<5000"],
   }
 };
 
@@ -24,7 +26,7 @@ export default function () {
   const hold = http.post(
     `${API}/events/${event.event_id}/holds`,
     JSON.stringify({ seat_ids: [seat] }),
-    { headers: { "Content-Type": "application/json" } }
+    { headers: { "Content-Type": "application/json" }, tags: { step: "hold" } }
   );
   check(hold, { "hold: got it or taken": (res) => res.status === 201 || res.status === 409 });
 
@@ -38,7 +40,7 @@ export default function () {
       headers: {
         "Content-Type": "application/json",
         "Idempotency-Key": `buyer-${__VU}-${Date.now()}`,
-      },
+      }, tags: { step: "checkout" },
     }
   );
   check(checkout, { "checkout: paid": (res) => res.status === 200 });
