@@ -43,5 +43,6 @@ export default function () {
       }, tags: { step: "checkout" },
     }
   );
-  check(checkout, { "checkout: paid": (res) => res.status === 200 });
+  const okay = __ENV.OUTAGE ? [200, 409] : [200];
+  check(checkout, { "checkout: paid": (res) => okay.includes(res.status)});
 }

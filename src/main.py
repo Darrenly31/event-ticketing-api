@@ -106,7 +106,7 @@ def create_hold(event_id: UUID, body: HoldRequest):
             key = f"hold:{event_id}:{seat_id}"
             try: 
                 res = r.set(key, order_id, nx=True, px=HOLD_MS)
-            except redis.exceptions.ConnectionError:
+            except (redis.exceptions.ConnectionError, redis.exceptions.TimeoutError):
                 break 
 
             if res: 
@@ -166,7 +166,7 @@ def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header
 
             try: 
                 holder = r.get(key)
-            except redis.exceptions.ConnectionError:
+            except (redis.exceptions.ConnectionError, redis.exceptions.TimeoutError):
                 break 
             if holder != str(order_id):
                 raise HTTPException(409, "Your hold has expired ")
