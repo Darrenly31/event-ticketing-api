@@ -35,6 +35,17 @@ class CheckoutRequest(BaseModel):
 def health():
     return {"status": "ok"}
 
+@app.get("/events")
+def list_events():
+    with db.connection() as conn: 
+        rows = conn.execute(
+            "SELECT id FROM events"
+        ).fetchall() 
+
+        event_ids = [{"id": row[0]} for row in rows]
+
+    return event_ids
+
 @app.post("/events/{event_id}/holds", status_code=201)
 def create_hold(event_id: UUID, body: HoldRequest):
     seat_ids = sorted(set(body.seat_ids))
