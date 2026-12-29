@@ -1,6 +1,31 @@
 ## EVENT TICKETING API 
 I built a ticketing API that can't sell a seat twice. Redis holds seats while buyers pay, and a Postgres unique index makes the final guarantee. Retried payments only charge once. I load tested it with 1000 buyers on 50 seats, used a connection pool to cut p95 by about 50% for holds and 65% for checkouts, and CI repeats the test on every push. 
 
+## How to run it
+
+You need [Docker](https://www.docker.com/products/docker-desktop/) installed and running.
+
+```bash
+git clone https://github.com/Darrenly31/event-ticketing-api.git
+cd event-ticketing-api
+docker compose up
+```
+
+This starts the API, Postgres and Redis, and adds one event with 50 seats. When you see `Uvicorn running`, open http://127.0.0.1:8000/docs.
+
+### Try it
+
+Click **Try it out** on each endpoint:
+
+1. `GET /events`: copy the event's `id`.
+2. `GET /events/{event_id}/seats`: pick a seat that is `available`.
+3. `POST /events/{event_id}/holds`: hold it for 10 minutes with `{"seat_ids": [1]}`, and copy the `order_id`. Send it again to get a `409`, because the seat is taken.
+4. `POST /orders/{order_id}/checkout`: pay with `{"card_token": "tok_test"}`. `Idempotency-Key` can be any text. Send the same request again, and you get the same reply without being charged twice.
+
+To see a payment time out, hold another seat and pay with `tok_timeout`. The first try returns a `504`. Retry with the same `Idempotency-Key`, and it succeeds with a single charge.
+
+Press `Ctrl+C` to stop. `docker compose down -v` removes the containers and their data.
+
 ## Why is Redis the fast path and Postgres the guarantee?
 
 Redis is the fast path because it keeps holds in memory, so it can turn away a second buyer instantly, before they reach payment. It can't be the guarantee because holds can expire or be lost if Redis goes down. Postgres is the guarantee because it will prevent duplicate seat ids amongst the active tickets, even if we accidentally wipe out all of the holds.
