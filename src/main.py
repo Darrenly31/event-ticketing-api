@@ -8,8 +8,10 @@ from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 import hashlib
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 HOLD_MS = 600_000
+db = ConnectionPool(os.environ["DATABASE_URL"], min_size=20, max_size=20, open=True)
 
 app = FastAPI()
 r = redis.Redis(decode_responses=True)
@@ -37,7 +39,7 @@ def health():
 def create_hold(event_id: UUID, body: HoldRequest):
     seat_ids = sorted(set(body.seat_ids))
 
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+    with db.connection() as conn:
         found = conn.execute(
             "SELECT id FROM seats WHERE event_id = %s AND id = ANY(%s)",
             (event_id, seat_ids)
@@ -82,7 +84,7 @@ def create_hold(event_id: UUID, body: HoldRequest):
 def checkout(order_id: int, body: CheckoutRequest, idempotency_key: str = Header()): 
     request_hash = hashlib.sha256(f"{order_id}:{body.model_dump_json()}".encode()).hexdigest()
 
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn: 
+    with db.connection() as conn: 
         order_status = conn.execute(
             "SELECT status FROM orders WHERE id = (%s) FOR UPDATE",
             (order_id,)
